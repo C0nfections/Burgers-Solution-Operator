@@ -1,0 +1,30 @@
+{
+  "data_dir": "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/data",
+  "out": "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet",
+  "sizes": [
+    50,
+    100,
+    200,
+    400,
+    800
+  ],
+  "seeds": [
+    4020,
+    4021,
+    4022,
+    4023,
+    4024
+  ],
+  "width": 128,
+  "latent_dim": 64,
+  "epochs": 400,
+  "patience": 40,
+  "batch_size": 32,
+  "lrs": [
+    0.001,
+    0.0003
+  ],
+  "device": "cpu",
+  "threads": 1,
+  "compare_baselines": true
+}
