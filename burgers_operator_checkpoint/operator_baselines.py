@@ -492,6 +492,40 @@ def run_baselines():
     )
 
     print(json.dumps(report, indent=2))
+    ridge_cv_errors = {}
+    for fit_idx, eval_idx in folds:
+        _,_,candidates=scan_models(X_train[fit_idx], Y_train[fit_idx],
+            X_train[eval_idx], Y_train[eval_idx],
+        )
+        for candidate in candidates:
+            if candidate["model"] == "ridge-PCR":
+                settings = (
+                    candidate["r_input"],
+                    candidate["r_output"],
+                    candidate["alpha"],
+                )
+                                
+                ridge_cv_errors.setdefault(settings, []).append(
+                    candidate["validation_error"]
+                )
+    r_input,r_output,r_alpha=min(ridge_cv_errors, key=lambda settings: np.mean(ridge_cv_errors[settings]),
+    )
+    ridge_predictions = refit_selected_and_predict(
+X_train, Y_train, X_valid,
+{
+"model": "ridge-PCR",
+"r_input": r_input,
+"r_output": r_output,
+"alpha": r_alpha,
+},
+)
+    ridge_error = relative_l2_per_function(ridge_predictions, Y_valid).mean()
+
+    print(f"Ridge-PCR ranks: {r_input}, {r_output}")
+    print(f"Ridge alpha: {r_alpha:g}")
+    print(f"Ridge-PCR validation error: {ridge_error:.6f}")
+    
+
     return report
 
  
