@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from sklearn.model_selection import KFold
@@ -233,7 +232,7 @@ def generate_dataset(cfg: SimulationConfig, overwrite: bool = False) -> dict:
 def fit_pca_scores(
     X_train: np.ndarray, Y_train: np.ndarray, X_validation: np.ndarray
 ) -> tuple[PCA, PCA, np.ndarray, np.ndarray, np.ndarray]:
-    # IMPORTANT: only training arrays appear in either call to fit_transform.
+    # Fit PCA on training functions only.
     input_pca = PCA(n_components=10, svd_solver="full")
     output_pca = PCA(n_components=32, svd_solver="full")
     scores_x_train = input_pca.fit_transform(X_train)
@@ -319,44 +318,6 @@ def refit_selected_and_predict(
     return pca_y.mean_ + latent[:, :r_out] @ pca_y.components_[:r_out]
 
 
-def plot_learning_curve(details: pd.DataFrame, X_val: np.ndarray,
-                        Y_val: np.ndarray) -> None:
-    summary = (
-        details.groupby(["n_train", "model"], as_index=False)
-        .agg(mean=("validation_error", "mean"),
-             sd=("validation_error", "std"))
-    )
-    fig, ax = plt.subplots(figsize=(7, 4.5))
-    for name, color, shift, marker in (
-        ("PCR", "tab:blue", 0.975, "o"),
-        ("ridge-PCR", "tab:orange", 1.025, "s"),
-    ):
-        subset = summary[summary["model"] == name].sort_values("n_train")
-        xs = subset["n_train"].to_numpy()
-        ys = subset["mean"].to_numpy()
-        std = subset["sd"].to_numpy()
-        # Tiny horizontal offsets reveal both methods when errors overlap.
-        ax.errorbar(xs * shift, ys, yerr=std, color=color, marker=marker,
-                    capsize=3, linewidth=1.5, ls="--" if name == "ridge-PCR"
-                    else "-", label=f"{name} (mean +/- 1 seed SD)")
-    persistence = float(np.mean(relative_l2_per_function(X_val, Y_val)))
-    ax.text(0.03, 0.97, f"No-evolution reference: {persistence:.3f}",
-            transform=ax.transAxes, va="top", fontsize=9,
-            bbox={"facecolor": "white", "edgecolor": "gray", "alpha": 0.9})
-    ax.set_xscale("log", base=2)
-    ax.set_xticks(sorted(details["n_train"].unique()))
-    ax.set_xticklabels([str(n) for n in sorted(details["n_train"].unique())])
-    ax.set(xlabel="Number of training initial conditions",
-           ylabel="Mean relative L2 error on validation functions",
-           title="Burgers operator: validation learning curves")
-    ax.set_ylim(0.295, 0.41)
-    ax.grid(alpha=0.25)
-    ax.legend(fontsize=8)
-    fig.tight_layout()
-    fig.savefig(FIGURES_DIR / "validation_learning_curves.png", dpi=180)
-    plt.close(fig)
-
-
 def plot_rank_sensitivity(rank_scan: list[dict]) -> None:
     """Plot training-only five-fold CV error for each input/output rank pair.
 
@@ -393,30 +354,6 @@ def plot_rank_sensitivity(rank_scan: list[dict]) -> None:
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     for ext in ("png", "pdf"):
         fig.savefig(FIGURES_DIR / f"rank_sensitivity_cv.{ext}", dpi=300)
-    plt.close(fig)
-
-
-def plot_example_predictions(
-    X_train: np.ndarray, Y_train: np.ndarray, X_val: np.ndarray,
-    Y_val: np.ndarray, selected: dict
-) -> None:
-    xs = np.arange(X_val.shape[1]) / X_val.shape[1]
-    pred_pcr = refit_selected_and_predict(X_train, Y_train, X_val, selected["PCR"])
-    pred_ridge = refit_selected_and_predict(
-        X_train, Y_train, X_val, selected["ridge-PCR"]
-    )
-    fig, axes = plt.subplots(2, 1, figsize=(7, 6), sharex=True)
-    for i, ax in enumerate(axes):
-        ax.plot(xs, X_val[i], color="gray", ls=":", label="Initial condition")
-        ax.plot(xs, Y_val[i], color="black", label="Solver truth")
-        ax.plot(xs, pred_pcr[i], color="tab:blue", ls="--", label="PCR")
-        ax.plot(xs, pred_ridge[i], color="tab:orange", ls="-.", label="ridge-PCR")
-        ax.set(ylabel="u(x)", title=f"Fixed validation example {i + 1}")
-        ax.grid(alpha=0.25)
-    axes[-1].set_xlabel("Spatial position x")
-    axes[0].legend(ncol=2, fontsize=8)
-    fig.tight_layout()
-    fig.savefig(FIGURES_DIR / "validation_examples.png", dpi=180)
     plt.close(fig)
 
 
@@ -512,7 +449,8 @@ def run_baselines():
     print(json.dumps(report, indent=2))
     ridge_cv_errors = {}
     for fit_idx, eval_idx in folds:
-        _,_,candidates=scan_models(X_train[fit_idx], Y_train[fit_idx],
+        _, _, candidates = scan_models(
+            X_train[fit_idx], Y_train[fit_idx],
             X_train[eval_idx], Y_train[eval_idx],
         )
         for candidate in candidates:
@@ -522,36 +460,40 @@ def run_baselines():
                     candidate["r_output"],
                     candidate["alpha"],
                 )
-                                
+
                 ridge_cv_errors.setdefault(settings, []).append(
                     candidate["validation_error"]
                 )
-    r_input,r_output,r_alpha=min(ridge_cv_errors, key=lambda settings: np.mean(ridge_cv_errors[settings]),
+    r_input, r_output, r_alpha = min(
+        ridge_cv_errors, key=lambda settings: np.mean(ridge_cv_errors[settings])
     )
+    ridge_settings = {
+        "model": "ridge-PCR",
+        "r_input": r_input,
+        "r_output": r_output,
+        "alpha": r_alpha,
+    }
     ridge_predictions = refit_selected_and_predict(
-X_train, Y_train, X_valid,
-{
-"model": "ridge-PCR",
-"r_input": r_input,
-"r_output": r_output,
-"alpha": r_alpha,
-},
-)
+        X_train, Y_train, X_valid, ridge_settings
+    )
     ridge_error = relative_l2_per_function(ridge_predictions, Y_valid).mean()
 
     print(f"Ridge-PCR ranks: {r_input}, {r_output}")
     print(f"Ridge alpha: {r_alpha:g}")
     print(f"Ridge-PCR validation error: {ridge_error:.6f}")
-    
+
 
     # Export the CV objective already used to select the baseline models.
     # Both models use the same five folds of the original training pool.
     rank_scan = [dict(row, model="PCR", alpha=0.0) for row in results]
-    rank_scan.extend(
-        {"model": "ridge-PCR", "r_input": ri, "r_output": ro,
-         "alpha": alpha, "cv_error": float(np.mean(fold_scores))}
-        for (ri, ro, alpha), fold_scores in ridge_cv_errors.items()
-    )
+    for (ri, ro, alpha), fold_scores in ridge_cv_errors.items():
+        rank_scan.append({
+            "model": "ridge-PCR",
+            "r_input": ri,
+            "r_output": ro,
+            "alpha": alpha,
+            "cv_error": float(np.mean(fold_scores)),
+        })
     rank_df = pd.DataFrame(rank_scan)[
         ["model", "r_input", "r_output", "alpha", "cv_error"]
     ]
@@ -561,8 +503,6 @@ X_train, Y_train, X_valid,
     print(f"Saved CV rank plot to {FIGURES_DIR / 'rank_sensitivity_cv.png'}")
 
     return report
-
- 
 
 
 def main() -> None:

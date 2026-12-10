@@ -121,7 +121,8 @@ def prepare_runs(args, X, Y, x, ids, Xv, Yv, idv, device):
                     require(np.isclose(checkpoint[key], row[key], rtol=1e-10, atol=1e-12),
                             f'{tag} {label}: checkpoint {key} differs from selected configuration')
             net = DeepONet(deep['n_sensors'], deep['width'], deep['latent_dim']).to(device)
-            net.load_state_dict(deep['state_dict']); net.eval()
+            net.load_state_dict(deep['state_dict'])
+            net.eval()
             settings = {}
             for name in ('PCR', 'ridge-PCR'):
                 row = ddetails.loc[(n, seed, name)]
@@ -160,13 +161,28 @@ def paired_bootstrap(errors, sizes, seeds, ids, repetitions, seed):
         pivot = pivot.reindex(pd.MultiIndex.from_product([seeds, ids], names=['seed', 'sample_id']))
         require(not pivot.isna().any().any(), f'N={n}: incomplete paired errors')
         for a, b in PAIRS:
-            d = (pivot[a]-pivot[b]).to_numpy().reshape(len(seeds), len(ids)).mean(axis=0)
-            means = d[draws].mean(axis=1)
-            lo, hi = np.quantile(means, [.025, .975])
-            rows.append(dict(n_train=n, model_a=a, model_b=b, mean_difference=float(d.mean()),
-                             ci_lower=float(lo), ci_upper=float(hi), n_test=len(ids),
-                             runs=len(seeds), bootstrap_reps=repetitions, bootstrap_seed=seed,
-                             interpretation=a if hi < 0 else b if lo > 0 else 'inconclusive'))
+            # One row per seed and one column per test function.
+            differences = (pivot[a] - pivot[b]).to_numpy()
+            differences = differences.reshape(len(seeds), len(ids))
+            function_differences = differences.mean(axis=0)
+
+            # Average the paired differences over resampled functions.
+            bootstrap_means = function_differences[draws].mean(axis=1)
+            lo, hi = np.quantile(bootstrap_means, [.025, .975])
+            if hi < 0:
+                interpretation = a
+            elif lo > 0:
+                interpretation = b
+            else:
+                interpretation = 'inconclusive'
+
+            rows.append(dict(
+                n_train=n, model_a=a, model_b=b,
+                mean_difference=float(function_differences.mean()),
+                ci_lower=float(lo), ci_upper=float(hi), n_test=len(ids),
+                runs=len(seeds), bootstrap_reps=repetitions, bootstrap_seed=seed,
+                interpretation=interpretation,
+            ))
     return pd.DataFrame(rows)
 
 
@@ -180,32 +196,48 @@ def save_plots(out, summary, paired, x, X, Y, example, sizes):
                         ls=styles[name], capsize=3, label=name, alpha=.9)
         ax.set(xlabel='Training pairs', ylabel='Mean relative L2 test error',
                title='Test error across runs (±1 run SD)')
-        ax.set_xscale('log', base=2); ax.set_xticks(sizes, [str(n) for n in sizes])
-        ax.grid(alpha=.25); ax.legend(fontsize=8)
+        ax.set_xscale('log', base=2)
+        ax.set_xticks(sizes, [str(n) for n in sizes])
+        ax.grid(alpha=.25)
+        ax.legend(fontsize=8)
     def difference(ax, a, b):
         g = paired[(paired.model_a == a) & (paired.model_b == b)].sort_values('n_train')
         ax.vlines(g.n_train, g.ci_lower, g.ci_upper, color='C0')
         ax.plot(g.n_train, g.mean_difference, 'o', color='C0')
-        ax.axhline(0, ls='--', color='gray'); ax.set_xscale('log', base=2)
+        ax.axhline(0, ls='--', color='gray')
+        ax.set_xscale('log', base=2)
         ax.set_xticks(sizes, [str(n) for n in sizes])
         ax.set(xlabel='Training pairs', ylabel=f'{a} minus {b}', title='Paired difference (95% CI)')
         ax.grid(alpha=.25)
     def finish(fig, name):
-        fig.tight_layout(); fig.savefig(out/f'{name}.png', dpi=300)
-        fig.savefig(out/f'{name}.pdf', bbox_inches='tight'); plt.close(fig)
-    fig, ax = plt.subplots(figsize=(7.5, 4.5)); learning(ax); finish(fig, 'test_learning_curves')
-    fig, ax = plt.subplots(figsize=(7.5, 4.5)); difference(ax, *PAIRS[0]); finish(fig, 'paired_difference_ci')
-    fig, axes = plt.subplots(1, 2, figsize=(12, 4.6)); learning(axes[0]); difference(axes[1], *PAIRS[0]); finish(fig, 'final_key_figure')
+        fig.tight_layout()
+        fig.savefig(out/f'{name}.png', dpi=300)
+        fig.savefig(out/f'{name}.pdf', bbox_inches='tight')
+        plt.close(fig)
+    fig, ax = plt.subplots(figsize=(7.5, 4.5))
+    learning(ax)
+    finish(fig, 'test_learning_curves')
+    fig, ax = plt.subplots(figsize=(7.5, 4.5))
+    difference(ax, *PAIRS[0])
+    finish(fig, 'paired_difference_ci')
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.6))
+    learning(axes[0])
+    difference(axes[1], *PAIRS[0])
+    finish(fig, 'final_key_figure')
     fig, axes = plt.subplots(2, 2, figsize=(11, 8))
-    for ax, pair in zip(axes.flat, PAIRS): difference(ax, *pair)
+    for ax, pair in zip(axes.flat, PAIRS):
+        difference(ax, *pair)
     finish(fig, 'all_paired_comparisons')
     fig, axes = plt.subplots(2, 1, figsize=(8, 6), sharex=True)
     for i, ax in enumerate(axes):
         ax.plot(x, X[i], ':', color='gray', label='Initial condition')
         ax.plot(x, Y[i], color='black', linewidth=2, label='Numerical solution')
-        for name in MODELS: ax.plot(x, example[name][i], ls=styles[name], label=name)
-        ax.set(ylabel='u(x)', title=f'Fixed test example {i+1}'); ax.grid(alpha=.25)
-    axes[0].legend(ncol=2, fontsize=8); axes[-1].set_xlabel('Spatial position x')
+        for name in MODELS:
+            ax.plot(x, example[name][i], ls=styles[name], label=name)
+        ax.set(ylabel='u(x)', title=f'Fixed test example {i+1}')
+        ax.grid(alpha=.25)
+    axes[0].legend(ncol=2, fontsize=8)
+    axes[-1].set_xlabel('Spatial position x')
     finish(fig, 'test_examples')
 
 
@@ -223,7 +255,8 @@ def main():
     p.add_argument('--device', choices=['cpu','cuda','mps'], default='cpu')
     p.add_argument('--check-only', action='store_true', help='verify validation reproducibility without reading test data')
     args = p.parse_args()
-    args.sizes = sorted(set(args.sizes)); args.seeds = list(dict.fromkeys(args.seeds))
+    args.sizes = sorted(set(args.sizes))
+    args.seeds = list(dict.fromkeys(args.seeds))
     require(args.bootstrap_reps >= 1000 and args.threads > 0, 'Use >=1000 bootstrap draws and positive threads')
     if not args.check_only and args.out.exists() and any(args.out.iterdir()):
         p.error('Output directory is not empty. Preserve previous results; choose a new --out for reproduction.')
@@ -236,7 +269,8 @@ def main():
     with threadpool_limits(limits=args.threads):
         runs, checks, inputs = prepare_runs(args, X, Y, x, ids, Xv, Yv, idv, device)
         if args.check_only:
-            print('Preflight passed. Locked test set was not opened.'); return
+            print('Preflight passed. Locked test set was not opened.')
+            return
         # No test data is read until ALL model configurations pass preflight.
         test_path = args.data_dir/'test_locked.npz'
         with np.load(test_path) as d:
@@ -262,7 +296,8 @@ def main():
                               for i, v in zip(it, e))
                 predictions[f'{tag}_{name}'] = pred[name]
                 print(f'{tag} {name:10s} test relative L2={e.mean():.6f}', flush=True)
-            if n == args.sizes[-1] and seed == args.seeds[0]: example = pred
+            if n == args.sizes[-1] and seed == args.seeds[0]:
+                example = pred
     details, errors = pd.DataFrame(details), pd.DataFrame(errors)
     summary = details.groupby(['n_train','model']).test_error.agg(mean='mean', sd='std', runs='count').reset_index()
     paired = paired_bootstrap(errors, args.sizes, args.seeds, it, args.bootstrap_reps, args.bootstrap_seed)
@@ -274,7 +309,8 @@ def main():
     inputs.extend([args.data_dir/'train.npz', args.data_dir/'validation.npz', test_path,
                    Path(__file__).resolve(), ROOT/'operator_baselines.py', ROOT/'operator_deeponet.py', ROOT/'operator_pca_mlp.py'])
     for directory in (args.deep_results, args.mlp_results):
-        if (directory/'config.json').exists(): inputs.append(directory/'config.json')
+        if (directory/'config.json').exists():
+            inputs.append(directory/'config.json')
     manifest = dict(arguments=vars(args), n_test=len(it), models=MODELS,
                     versions=dict(python=platform.python_version(), numpy=np.__version__, pandas=pd.__version__,
                                   sklearn=sklearn.__version__, torch=str(torch.__version__), matplotlib=matplotlib.__version__),

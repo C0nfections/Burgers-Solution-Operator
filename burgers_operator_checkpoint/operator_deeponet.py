@@ -29,9 +29,13 @@ ROOT = Path(__file__).resolve().parent
 
 def make_mlp(input_dim, width, latent_dim):
     """Two hidden layers, linear output (signed basis coefficients)."""
-    return nn.Sequential(nn.Linear(input_dim, width), nn.Tanh(),
-                         nn.Linear(width, width), nn.Tanh(),
-                         nn.Linear(width, latent_dim))
+    return nn.Sequential(
+        nn.Linear(input_dim, width),
+        nn.Tanh(),
+        nn.Linear(width, width),
+        nn.Tanh(),
+        nn.Linear(width, latent_dim),
+    )
 
 
 class DeepONet(nn.Module):
@@ -54,7 +58,7 @@ class DeepONet(nn.Module):
 
 
 def load_split(data_dir, split):
-    # Deliberately restrict this experiment to train and validation data.
+    # Keep the test set locked during training.
     if split not in ('train', 'validation'):
         raise ValueError('Only train and validation are allowed during development')
     with np.load(data_dir / f'{split}.npz') as d:
@@ -185,25 +189,35 @@ def save_plots(out, details, x, Xv, Yv, example_predictions, histories):
     ax.set_xticks(sizes, [str(n) for n in sizes])
     ax.set(xlabel='Number of training functions', ylabel='Mean relative L2 error',
            title='Validation learning curves (±1 run SD when available)')
-    ax.grid(alpha=.25); ax.legend(); fig.tight_layout()
-    fig.savefig(out / 'validation_learning_curves.png', dpi=180); plt.close(fig)
+    ax.grid(alpha=.25)
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(out / 'validation_learning_curves.png', dpi=180)
+    plt.close(fig)
     fig, axes = plt.subplots(2, 1, figsize=(7, 6), sharex=True)
     for i, ax in enumerate(axes):
         ax.plot(x, Xv[i], ':', label='Initial condition')
         ax.plot(x, Yv[i], label='Solver truth', linewidth=2)
         for name, pred in example_predictions.items():
             ax.plot(x, pred[i], '--', label=name)
-        ax.set(ylabel='u(x)', title=f'Validation function {i+1}'); ax.grid(alpha=.2)
-    axes[0].legend(fontsize=8); axes[-1].set_xlabel('x')
-    fig.tight_layout(); fig.savefig(out / 'validation_examples.png', dpi=180); plt.close(fig)
+        ax.set(ylabel='u(x)', title=f'Validation function {i+1}')
+        ax.grid(alpha=.2)
+    axes[0].legend(fontsize=8)
+    axes[-1].set_xlabel('x')
+    fig.tight_layout()
+    fig.savefig(out / 'validation_examples.png', dpi=180)
+    plt.close(fig)
     h = pd.DataFrame(histories)
     fig, ax = plt.subplots(figsize=(7, 4))
     for lr, g in h[h.stage == 'inner'].groupby('lr'):
         ax.plot(g.epoch, g.inner_relative_l2, label=f'LR={lr:g}')
     ax.set(xlabel='Epoch', ylabel='Inner holdout mean relative L2 error',
            title='DeepONet tuning history (largest N, first seed)')
-    ax.legend(); ax.grid(alpha=.25); fig.tight_layout()
-    fig.savefig(out / 'inner_training_history.png', dpi=180); plt.close(fig)
+    ax.legend()
+    ax.grid(alpha=.25)
+    fig.tight_layout()
+    fig.savefig(out / 'inner_training_history.png', dpi=180)
+    plt.close(fig)
 
 
 def main():
@@ -247,8 +261,11 @@ def main():
     for n in sizes:
         for seed in seeds:
             # Nested subsets: the same permutation prefix for each training size.
-            idx = (np.arange(len(X)) if n == len(X) else
-                   np.random.default_rng(seed).permutation(len(X))[:n])
+            if n == len(X):
+                idx = np.arange(len(X))
+            else:
+                rng = np.random.default_rng(seed)
+                idx = rng.permutation(len(X))[:n]
             Xt, Yt = X[idx], Y[idx]
             t0 = time.perf_counter()
             model, xs, ys, lr, epoch, inner, history = fit_deeponet(Xt,Yt,x,args,seed,device)

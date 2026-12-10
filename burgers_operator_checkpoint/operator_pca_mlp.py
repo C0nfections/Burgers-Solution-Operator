@@ -46,7 +46,8 @@ def train_model(X, Y, *, r_input, r_output, width, lr, epochs, batch_size,
     if device.type == 'cuda':
         torch.cuda.manual_seed_all(seed)
     px, py, zx, zy, xs, ys = fit_transform(X, Y, r_input, r_output)
-    tensor = lambda a: torch.as_tensor(a, dtype=torch.float32, device=device)
+    def tensor(a):
+        return torch.as_tensor(a, dtype=torch.float32, device=device)
     U, V = tensor(zx), tensor(zy)
     model = make_mlp(r_input, width, r_output).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
@@ -139,7 +140,8 @@ def predict_checkpoint(path, X, device='cpu'):
     """Reload a trusted local checkpoint and predict in original solution units."""
     c = torch.load(path, map_location='cpu', weights_only=True)
     model = make_mlp(c['r_input'], c['width'], c['r_output']).to(device)
-    model.load_state_dict(c['state_dict']); model.eval()
+    model.load_state_dict(c['state_dict'])
+    model.eval()
     zx = (np.asarray(X)-c['x_mean'].numpy()) @ c['x_basis'].numpy().T / c['x_scale']
     zy = model(torch.as_tensor(zx, dtype=torch.float32, device=device)).cpu().numpy() * c['y_scale']
     return zy @ c['y_basis'].numpy() + c['y_mean'].numpy()
@@ -153,11 +155,15 @@ def save_plots(out, details, scans, x, Xv, Yv, example):
     for name, g in summary.groupby('model'):
         ax.errorbar(g.n_train, g['mean'], yerr=g.sd.fillna(0), marker='o', capsize=4, label=name)
     sizes = sorted(details.n_train.unique())
-    ax.set_xscale('log', base=2); ax.set_xticks(sizes, [str(n) for n in sizes])
+    ax.set_xscale('log', base=2)
+    ax.set_xticks(sizes, [str(n) for n in sizes])
     ax.set(xlabel='Number of training functions', ylabel='Mean relative L2 error',
            title='Validation learning curves (±1 run SD when available)')
-    ax.legend(); ax.grid(alpha=.25); fig.tight_layout()
-    fig.savefig(out/'validation_learning_curves.png', dpi=180); plt.close(fig)
+    ax.legend()
+    ax.grid(alpha=.25)
+    fig.tight_layout()
+    fig.savefig(out/'validation_learning_curves.png', dpi=180)
+    plt.close(fig)
     # Best LR at each rank, evaluated on the INNER holdout, never test data.
     scan = scans.groupby(['n_train','seed','r_output']).inner_error.min().reset_index()
     rank_summary = scan.groupby(['n_train','r_output']).inner_error.agg(mean='mean',sd='std',runs='count').reset_index()
@@ -167,15 +173,50 @@ def save_plots(out, details, scans, x, Xv, Yv, example):
         ax.errorbar(g.r_output,g['mean'],yerr=g.sd.fillna(0),marker='o',capsize=3,label=f'N={n}')
     ax.set(xlabel='Output PCA components', ylabel='Mean inner holdout relative L2 error',
            title='PCA-MLP output rank sensitivity (±1 run SD)')
-    ax.legend(); ax.grid(alpha=.25); fig.tight_layout()
-    fig.savefig(out/'rank_sensitivity.png',dpi=180); plt.close(fig)
+    ax.legend()
+    ax.grid(alpha=.25)
+    fig.tight_layout()
+    fig.savefig(out/'rank_sensitivity.png',dpi=180)
+    plt.close(fig)
     fig, axes = plt.subplots(2,1,figsize=(8,6),sharex=True)
     for i,ax in enumerate(axes):
-        ax.plot(x,Xv[i],':',label='Initial condition'); ax.plot(x,Yv[i],label='Solver truth',linewidth=2)
-        for name,pred in example.items(): ax.plot(x,pred[i],'--',label=name)
-        ax.set(ylabel='u(x)',title=f'Validation function {i+1}'); ax.grid(alpha=.25)
-    axes[0].legend(fontsize=8,ncol=2); axes[-1].set_xlabel('x'); fig.tight_layout()
-    fig.savefig(out/'validation_examples.png',dpi=180); plt.close(fig)
+        ax.plot(x,Xv[i],':',label='Initial condition')
+        ax.plot(x,Yv[i],label='Solver truth',linewidth=2)
+        for name,pred in example.items():
+            ax.plot(x,pred[i],'--',label=name)
+        ax.set(ylabel='u(x)',title=f'Validation function {i+1}')
+        ax.grid(alpha=.25)
+    axes[0].legend(fontsize=8,ncol=2)
+    axes[-1].set_xlabel('x')
+    fig.tight_layout()
+    fig.savefig(out/'validation_examples.png',dpi=180)
+    plt.close(fig)
+
+
+def load_matched_runs(deep_results, sizes, seeds, ids, x, Xv, Yv, idv):
+    """Reuse the exact training subsets and validation predictions from DeepONet."""
+    models = ('PCR', 'ridge-PCR', 'DeepONet')
+    matched={}
+    id_to_row = {int(v): i for i, v in enumerate(ids)}
+    if len(id_to_row) != len(ids):
+        raise ValueError('Duplicate training IDs')
+    for n in sizes:
+        for seed in seeds:
+            tag=f'N{n}_seed{seed}'
+            with np.load(deep_results/f'{tag}_validation.npz') as d:
+                # Reuse the exact saved subset and row order, including at N=800.
+                train_ids = d['train_ids']
+                if train_ids.shape != (n,) or len(np.unique(train_ids)) != n:
+                    raise ValueError(f'{tag}: invalid training IDs')
+                idx = np.array([id_to_row[int(v)] for v in train_ids], dtype=int)
+                for k,v in [('sample_id',idv),('x',x),('X',Xv),('Y',Yv)]:
+                    if not np.array_equal(d[k],v):
+                        raise ValueError(f'{tag}: mismatch in {k}')
+                preds={name:d[name].copy() for name in models}
+            if any(pr.shape!=Yv.shape or not np.isfinite(pr).all() for pr in preds.values()):
+                raise ValueError(f'{tag}: invalid stored predictions')
+            matched[n,seed]=(idx,preds)
+    return matched
 
 
 def main():
@@ -203,39 +244,25 @@ def main():
     Xv,Yv,xv,idv=load_split(args.data_dir,'validation')
     if not np.array_equal(x,xv) or np.intersect1d(ids,idv).size:
         raise ValueError('Grid mismatch or train/validation ID overlap')
-    sizes=sorted(set(args.sizes)); seeds=list(dict.fromkeys(args.seeds))
-    if min(sizes)<2 or max(sizes)>len(X): p.error('Invalid training size')
+    sizes=sorted(set(args.sizes))
+    seeds=list(dict.fromkeys(args.seeds))
+    if min(sizes)<2 or max(sizes)>len(X):
+        p.error('Invalid training size')
     smallest_inner=min(sizes)-max(1,round(.2*min(sizes)))
     if args.r_input>min(smallest_inner-1,X.shape[1]) or max(args.r_outputs)>min(smallest_inner-1,Y.shape[1]):
         p.error('PCA ranks must fit smallest inner training set')
-    models=('PCR','ridge-PCR','DeepONet')
-    # Verify matching runs BEFORE training. Read existing predictions, not models.
-    matched={}
-    id_to_row = {int(v): i for i, v in enumerate(ids)}
-    if len(id_to_row) != len(ids): raise ValueError('Duplicate training IDs')
-    for n in sizes:
-        for seed in seeds:
-            tag=f'N{n}_seed{seed}'
-            with np.load(args.deep_results/f'{tag}_validation.npz') as d:
-                # Reuse the exact saved subset and row order, including at N=800.
-                train_ids = d['train_ids']
-                if train_ids.shape != (n,) or len(np.unique(train_ids)) != n:
-                    raise ValueError(f'{tag}: invalid training IDs')
-                idx = np.array([id_to_row[int(v)] for v in train_ids], dtype=int)
-                for k,v in [('sample_id',idv),('x',x),('X',Xv),('Y',Yv)]:
-                    if not np.array_equal(d[k],v): raise ValueError(f'{tag}: mismatch in {k}')
-                preds={name:d[name].copy() for name in models}
-            if any(pr.shape!=Yv.shape or not np.isfinite(pr).all() for pr in preds.values()):
-                raise ValueError(f'{tag}: invalid stored predictions')
-            matched[n,seed]=(idx,preds)
+    matched = load_matched_runs(args.deep_results, sizes, seeds, ids, x, Xv, Yv, idv)
     out=args.out
-    if out.exists() and any(out.iterdir()): p.error(f'{out} is not empty; choose another --out')
-    out.mkdir(parents=True,exist_ok=True); (out/'checkpoints').mkdir()
+    if out.exists() and any(out.iterdir()):
+        p.error(f'{out} is not empty; choose another --out')
+    out.mkdir(parents=True,exist_ok=True)
+    (out/'checkpoints').mkdir()
     (out/'config.json').write_text(json.dumps(vars(args),default=str,indent=2))
     details,errors,scans,histories=[],[],[],[]
     for n in sizes:
         for seed in seeds:
-            idx,preds=matched[n,seed]; tag=f'N{n}_seed{seed}'
+            idx,preds=matched[n,seed]
+            tag=f'N{n}_seed{seed}'
             t0=time.perf_counter()
             with threadpool_limits(limits=args.threads):
                 model,px,py,xs,ys,best,candidates,history=fit_pca_mlp(X[idx],Y[idx],args,seed,device)
@@ -250,7 +277,8 @@ def main():
                 details.append(dict(n_train=n,seed=seed,model=name,validation_error=float(e.mean()),**extra))
                 errors.extend(dict(n_train=n,seed=seed,model=name,sample_id=int(i),error=float(v)) for i,v in zip(idv,e))
             np.savez_compressed(out/f'{tag}_validation.npz',sample_id=idv,train_ids=ids[idx],x=x,X=Xv,Y=Yv,**preds)
-            if n==sizes[-1] and seed==seeds[0]: example=preds
+            if n==sizes[-1] and seed==seeds[0]:
+                example=preds
             for filename,rows in [('validation_details.csv',details),('validation_per_function.csv',errors),
                                   ('rank_scan.csv',scans),('training_history.csv',histories)]:
                 pd.DataFrame(rows).to_csv(out/filename,index=False)
@@ -260,4 +288,5 @@ def main():
     print(f'Saved four-model results to {out}. Locked test set was not opened.')
 
 
-if __name__=='__main__': main()
+if __name__=='__main__':
+    main()

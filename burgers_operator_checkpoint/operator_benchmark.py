@@ -66,7 +66,8 @@ def linear_search(X, Y, name):
                     e = base.relative_l2_per_function(pred, Y[hold]).mean()
                     scores.setdefault((ri, ro, alpha), []).append((e, len(hold)))
     def criterion(k):
-        e, w = zip(*scores[k]); return (np.average(e, weights=w), *k)
+        e, w = zip(*scores[k])
+        return (np.average(e, weights=w), *k)
     ri, ro, alpha = min(scores, key=criterion)
     return dict(r_input=ri, r_output=ro, alpha=alpha)
 
@@ -74,7 +75,8 @@ def linear_search(X, Y, name):
 def neural_search(X, Y, x, cfg, seed, name, device):
     """Time only inner search (not refit); discard newly selected settings."""
     order = np.random.default_rng(seed + 10000).permutation(len(X))
-    h = max(1, round(.2*len(X))); hold, fit = order[:h], order[h:]
+    h = max(1, round(.2*len(X)))
+    hold, fit = order[:h], order[h:]
     common = dict(width=cfg.width, epochs=cfg.epochs, batch_size=cfg.batch_size,
                   seed=seed, device=device, patience=cfg.patience,
                   monitor=(X[hold], Y[hold]))
@@ -97,7 +99,8 @@ def neural_search(X, Y, x, cfg, seed, name, device):
 
 def mlp_loaded(c, device):
     net = deep.make_mlp(c['r_input'], c['width'], c['r_output']).to(device)
-    net.load_state_dict(c['state_dict']); net.eval()
+    net.load_state_dict(c['state_dict'])
+    net.eval()
     xm, xb = c['x_mean'].numpy(), c['x_basis'].numpy()
     ym, yb = c['y_mean'].numpy(), c['y_basis'].numpy()
     @torch.no_grad()
@@ -123,18 +126,23 @@ def solver_predict(A, cfg):
 
 
 def timed_call(fn):
-    t = time.perf_counter(); result = fn(); return result, time.perf_counter()-t
+    start = time.perf_counter()
+    result = fn()
+    elapsed = time.perf_counter() - start
+    return result, elapsed
 
 
 def latency(fn, A, repeats, target):
     """Median of repeated warm wall-clock timings; calibrate calls per repeat."""
     fn(A)  # warm-up, not timed
     _, pilot = timed_call(lambda: fn(A))
-    loops = max(1, min(2000, int(target/max(pilot, 1e-9))))
+    estimated_calls = int(target / max(pilot, 1e-9))
+    loops = max(1, min(2000, estimated_calls))
     vals = []
     for _ in range(repeats):
         start = time.perf_counter()
-        for _ in range(loops): fn(A)
+        for _ in range(loops):
+            fn(A)
         vals.append((time.perf_counter()-start)/loops)
     return np.asarray(vals), loops
 
@@ -153,32 +161,63 @@ def fit_neural_again(name, run, c, cfg, x, device):
 
 def save_figures(out, summary, batch_size, n, tuning):
     def save(fig, stem):
-        fig.tight_layout(); fig.savefig(out/f'{stem}.png', dpi=300)
-        fig.savefig(out/f'{stem}.pdf', bbox_inches='tight'); plt.close(fig)
+        fig.tight_layout()
+        fig.savefig(out/f'{stem}.png', dpi=300)
+        fig.savefig(out/f'{stem}.pdf', bbox_inches='tight')
+        plt.close(fig)
     learned = summary.set_index('model').loc[list(MODELS)]
     allm = summary.set_index('model').loc[[SOLVER, *MODELS]]
-    fig, ax = plt.subplots(figsize=(8, 4.5)); pos = np.arange(len(MODELS))
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    pos = np.arange(len(MODELS))
     if tuning:
         ax.bar(pos-.18, learned.search_seconds_median, .36, label='Hyperparameter search')
         ax.bar(pos+.18, learned.refit_seconds_median, .36, label='Frozen refit')
         ax.legend()
     else:
         ax.bar(pos, learned.refit_seconds_median, .55, label='Frozen refit')
-    ax.set_yscale('log'); ax.set_xticks(pos, MODELS)
+    ax.set_yscale('log')
+    ax.set_xticks(pos, MODELS)
     ax.set(ylabel='Wall-clock seconds (log scale)', title=f'Training cost at N={n} (median across runs)')
-    ax.grid(axis='y', alpha=.25); save(fig, 'training_time_comparison')
-    fig, ax = plt.subplots(figsize=(9, 4.8)); pos = np.arange(len(allm))
+    ax.grid(axis='y', alpha=.25)
+    save(fig, 'training_time_comparison')
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    pos = np.arange(len(allm))
     ax.bar(pos-.18, allm.single_ms_per_function, .36, label='Single query latency')
     ax.bar(pos+.18, allm.batch_ms_per_function, .36, label=f'Batch of {batch_size}: time / function')
-    ax.set_yscale('log'); ax.set_xticks(pos, allm.index, rotation=12)
+    ax.set_yscale('log')
+    ax.set_xticks(pos, allm.index, rotation=12)
     ax.set(ylabel='Milliseconds per function (log scale)', title='Warm CPU inference cost')
-    ax.legend(); ax.grid(axis='y', alpha=.25); save(fig, 'inference_time_comparison')
+    ax.legend()
+    ax.grid(axis='y', alpha=.25)
+    save(fig, 'inference_time_comparison')
     fig, ax = plt.subplots(figsize=(7, 5))
     for name, row in learned.iterrows():
         ax.scatter(row.single_ms_per_function, row.mean_test_error, s=65, label=name)
-    ax.set_xscale('log'); ax.set(xlabel='Single-query latency (ms, log scale)',
+    ax.set_xscale('log')
+    ax.set(xlabel='Single-query latency (ms, log scale)',
         ylabel='Mean relative L2 test error', title=f'Accuracy vs. inference cost (N={n})')
-    ax.legend(); ax.grid(alpha=.25); save(fig, 'accuracy_runtime_tradeoff')
+    ax.legend()
+    ax.grid(alpha=.25)
+    save(fig, 'accuracy_runtime_tradeoff')
+
+
+def summarize_timings(detail, test):
+    """Aggregate run medians and attach the previously measured test errors."""
+    summary = detail.groupby('model',sort=False).agg(
+        runs=('seed','size'),refit_seconds_median=('refit_seconds','median'),
+        search_seconds_median=('search_seconds','median'),
+        single_ms_per_function=('single_ms_per_function','median'),
+        single_ms_run_sd=('single_ms_per_function','std'),
+        batch_ms_per_function=('batch_ms_per_function','median'),
+        batch_ms_run_sd=('batch_ms_per_function','std'),
+        batch_ms_per_call=('batch_ms_per_call','median')).reset_index()
+    summary = summary.merge(test.groupby('model').test_error.mean().rename('mean_test_error'),on='model',how='left')
+    for kind in ('single','batch'):
+        col=f'{kind}_ms_per_function'
+        summary[f'{kind}_speedup_vs_solver'] = summary.loc[summary.model==SOLVER,col].iloc[0]/summary[col]
+    summary['training_plus_search_seconds_median'] = summary.model.map(
+        detail.assign(total=detail.refit_seconds+detail.search_seconds).groupby('model').total.median())
+    return summary
 
 
 def main():
@@ -196,11 +235,15 @@ def main():
     p.add_argument('--target-seconds', type=float, default=.05, help='Approximate minimum duration per inference timing repeat')
     p.add_argument('--threads', type=int, default=1)
     p.add_argument('--include-tuning', action='store_true', help='Also repeat the original inner searches for timing only')
-    args = p.parse_args(); args.sizes = [args.size]; args.seeds = list(dict.fromkeys(args.seeds))
+    args = p.parse_args()
+    args.sizes = [args.size]
+    args.seeds = list(dict.fromkeys(args.seeds))
     require(args.size >= 40 and min(args.batch_size,args.repeats,args.refit_repeats,args.threads) >= 1 and args.target_seconds > 0,
             'Invalid timing configuration')
-    if args.out.exists() and any(args.out.iterdir()): p.error('Choose an empty --out directory to preserve results')
-    torch.set_num_threads(args.threads); torch.set_num_interop_threads(1)
+    if args.out.exists() and any(args.out.iterdir()):
+        p.error('Choose an empty --out directory to preserve results')
+    torch.set_num_threads(args.threads)
+    torch.set_num_interop_threads(1)
     device = torch.device('cpu')
     dc = SimpleNamespace(**json.loads((args.deep_results/'config.json').read_text()))
     mc = SimpleNamespace(**json.loads((args.mlp_results/'config.json').read_text()))
@@ -241,7 +284,8 @@ def main():
         # Warm PyTorch optimizer infrastructure outside timings.
         warm = torch.nn.Linear(2, 1)
         opt = torch.optim.Adam(warm.parameters(), lr=.001)
-        warm(torch.ones((2, 2))).square().mean().backward(); opt.step()
+        warm(torch.ones((2, 2))).square().mean().backward()
+        opt.step()
         del warm, opt
         for run in runs:
             seed,tag = run['seed'],run['tag']
@@ -256,7 +300,8 @@ def main():
                 else:
                     c,conf = (d,dc) if name=='DeepONet' else (m,mc)
                     frozen = {k:c[k] for k in ('lr','epochs')}
-                    if name=='PCA-MLP': frozen.update(r_input=c['r_input'],r_output=c['r_output'])
+                    if name=='PCA-MLP':
+                        frozen.update(r_input=c['r_input'],r_output=c['r_output'])
                     fit_fn = lambda: fit_neural_again(name,run,c,conf,x,device)
                     fn = (lambda A: deep.predict(run['deep'],A,x,run['xs'],run['ys'])) if name=='DeepONet' else mlp_loaded(m,device)
                     search_fn = lambda: neural_search(run['Xt'],run['Yt'],x,conf,seed,name,device)
@@ -266,7 +311,8 @@ def main():
                 # preflight and the tiny Adam step above have initialized libraries.
                 fit_times = []
                 for rep in range(args.refit_repeats):
-                    _,seconds = timed_call(fit_fn); fit_times.append(seconds)
+                    _,seconds = timed_call(fit_fn)
+                    fit_times.append(seconds)
                     timing_rows.append(dict(model=name,seed=seed,mode='refit',repeat=rep+1,queries=0,calls=1,seconds_per_call=seconds))
                 search_seconds = np.nan
                 if args.include_tuning:
@@ -277,23 +323,11 @@ def main():
                 measure(name,seed,fn,float(np.median(fit_times)),search_seconds)
                 pd.DataFrame(rows).to_csv(args.out/'benchmark_details.csv',index=False)
                 pd.DataFrame(timing_rows).to_csv(args.out/'timing_repetitions.csv',index=False)
-                if searches: pd.DataFrame(searches).to_csv(args.out/'search_details.csv',index=False)
+                if searches:
+                    pd.DataFrame(searches).to_csv(args.out/'search_details.csv',index=False)
         threads = threadpool_info()
     detail = pd.DataFrame(rows)
-    summary = detail.groupby('model',sort=False).agg(
-        runs=('seed','size'),refit_seconds_median=('refit_seconds','median'),
-        search_seconds_median=('search_seconds','median'),
-        single_ms_per_function=('single_ms_per_function','median'),
-        single_ms_run_sd=('single_ms_per_function','std'),
-        batch_ms_per_function=('batch_ms_per_function','median'),
-        batch_ms_run_sd=('batch_ms_per_function','std'),
-        batch_ms_per_call=('batch_ms_per_call','median')).reset_index()
-    summary = summary.merge(test.groupby('model').test_error.mean().rename('mean_test_error'),on='model',how='left')
-    for kind in ('single','batch'):
-        col=f'{kind}_ms_per_function'
-        summary[f'{kind}_speedup_vs_solver'] = summary.loc[summary.model==SOLVER,col].iloc[0]/summary[col]
-    summary['training_plus_search_seconds_median'] = summary.model.map(
-        detail.assign(total=detail.refit_seconds+detail.search_seconds).groupby('model').total.median())
+    summary = summarize_timings(detail, test)
     summary.to_csv(args.out/'benchmark_summary.csv',index=False)
     pd.DataFrame(checks).to_csv(args.out/'validation_reproduction.csv',index=False)
     save_figures(args.out,summary,args.batch_size,args.size,args.include_tuning)
@@ -307,7 +341,8 @@ def main():
         timing='CPU wall clock. Excludes checkpoint I/O, imports and warm-up for inference; includes input scaling, PCA, tensor conversion and reconstruction. Solver includes periodic Fourier interpolation and downsampling. Median within repeats then across seeds. Frozen refit includes preprocessing and optimizer creation; excludes search, dataset generation, file writes. Search is optional, standalone per method, and excludes final refit. Search results never change frozen settings. Training batch sizes come from original configs.',
         limitations='Only fixed first validation query and first validation batch timed; timings are hardware- and workload-specific. PDE solver serves as numerical reference, not exact ground truth. Solver time depends on input and batch. Training-data simulation cost excluded. No uncertainty claim from timing repetitions.')
     (args.out/'benchmark_manifest.json').write_text(json.dumps(manifest,default=str,indent=2))
-    print('\nBenchmark summary:\n',summary.to_string(index=False)); print(f'\nSaved benchmark to {args.out}. Test dataset not opened.')
+    print('\nBenchmark summary:\n',summary.to_string(index=False))
+    print(f'\nSaved benchmark to {args.out}. Test dataset not opened.')
 
 
 if __name__=='__main__':
