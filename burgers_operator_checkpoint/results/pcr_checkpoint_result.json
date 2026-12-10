@@ -1,0 +1,12 @@
+{
+  "r_input": 8,
+  "r_output": 8,
+  "cv_error": 0.31118560320473104,
+  "validation_mean_relative_l2": 0.31874539296940946,
+  "bootstrap_95_ci": [
+    0.30923321302284873,
+    0.3287151009735912
+  ],
+  "n_validation": 200,
+  "seed": 4020
+}

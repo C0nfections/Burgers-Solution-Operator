@@ -1,0 +1,94 @@
+{
+  "arguments": {
+    "data_dir": "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/data",
+    "deep_results": "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet",
+    "mlp_results": "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp",
+    "final_results": "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/final_evaluation",
+    "out": "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/benchmark",
+    "size": 800,
+    "seeds": [
+      4020,
+      4021,
+      4022,
+      4023,
+      4024
+    ],
+    "batch_size": 32,
+    "repeats": 7,
+    "refit_repeats": 1,
+    "target_seconds": 0.05,
+    "threads": 1,
+    "include_tuning": true,
+    "sizes": [
+      800
+    ]
+  },
+  "platform": "macOS-15.4.1-arm64-arm-64bit",
+  "processor": "arm",
+  "machine": "arm64",
+  "versions": {
+    "python": "3.12.6",
+    "numpy": "2.3.5",
+    "pandas": "3.0.1",
+    "sklearn": "1.9.1",
+    "torch": "2.13.0",
+    "matplotlib": "3.10.8"
+  },
+  "threadpools": [
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 1,
+      "prefix": "libomp",
+      "filepath": "/Users/leozhou/.pyenv/versions/3.12.6/lib/python3.12/site-packages/sklearn/.dylibs/libomp.dylib",
+      "version": null
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 1,
+      "prefix": "libomp",
+      "filepath": "/Users/leozhou/.pyenv/versions/3.12.6/lib/python3.12/site-packages/torch/lib/libomp.dylib",
+      "version": null
+    }
+  ],
+  "solver_validation_discrepancy": 2.0044993480088307e-16,
+  "hashes": {
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet/validation_details.csv": "3854a1f90de555e0ef327f900fa4aa7ca66ec596d8fa945e68044c1f86697fc5",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp/validation_details.csv": "3eb3b92753a603f51e338216f6b45dd059b533e83e8b85fc11bf6a37ed80181c",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet/N800_seed4020_validation.npz": "a2335988656288384f412eff0af32f8cc6f8b9966b0af961f7e10f8bf0a6df88",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp/N800_seed4020_validation.npz": "e9723b0b4d21dc7217beba30f2902bd66e62f43e7f16481dc0959b10b232ce1c",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet/checkpoints/N800_seed4020.pt": "e27d93963158fe212176d26392a4b6a58b8d58f065e1b4133131fb7a98f1b879",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp/checkpoints/N800_seed4020.pt": "571755d7e37a21074745ce1e27c5929809a340ea40c52139e9c22b229f8d7fd6",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet/N800_seed4021_validation.npz": "17d0b099bf21ea01df38b9d2d813dca85bee19cfbb3719790e1a9f5a1e8fbc97",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp/N800_seed4021_validation.npz": "bba05891fda9728d9161f464e6c3d6add3ea7681c196306f12596179c1a70fba",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet/checkpoints/N800_seed4021.pt": "1cda781eb8b30687ceb4a46f76c13b87fdd2685c80818786e649b17197ec726f",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp/checkpoints/N800_seed4021.pt": "12d84d793b63fadebcf21445d3191335dcb30cfec8da3117938bb0b79bb79c3f",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet/N800_seed4022_validation.npz": "8410c695c078759bc2c8b400a2c4d4bc6887c9760dcd842e454080ba0bda28ed",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp/N800_seed4022_validation.npz": "7984efa3d4f44b5476d8f07c0a66ae9aebaf42934c99c6c91e53356a610ce207",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet/checkpoints/N800_seed4022.pt": "3a39861a10ce479bca7b4eb901d92d3dc508eed875146b8ae4bf85c3e0b44e91",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp/checkpoints/N800_seed4022.pt": "06def1a027fcac2c62935674c1cd7bf5345638ce38658a9b379b9adeefed9ebd",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet/N800_seed4023_validation.npz": "f71c3904a15b343e4aa4d25f807d1836dacede0b71d3b5dcc632858647d164c3",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp/N800_seed4023_validation.npz": "5f245ca27101f5ceb370f57ac029de849be750ee3430ff95a9f457eda48993cb",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet/checkpoints/N800_seed4023.pt": "6458c5c92e261672bc8d551b3a6356cb60204487f8ea3a9cba6371264f8256ee",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp/checkpoints/N800_seed4023.pt": "0df3d10d8fdc54828b130e1ad00fabe11118a6dab2c45873677c7d060071edf7",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet/N800_seed4024_validation.npz": "3d0f83cfd9b719f12ce2dfdb795babe9dd425d6f3bfc2c8db7931c3f0e4c41ad",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp/N800_seed4024_validation.npz": "0071330726d3aa86efb0ceda5a9ad3f22d0682d36ef6002fd64a997b8d587008",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet/checkpoints/N800_seed4024.pt": "461ead3949e4cfc2f2c979699c584a387d3be2aefaa45ea88db1ae2d0fa8c3e2",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp/checkpoints/N800_seed4024.pt": "6f878522c6e9446598d0248bd367a610898ba27a446572616dc09e411bbd1efa",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/data/manifest.json": "5fc6cfa42cf54f370c3ca0f5ea69edd5e384483541a47f000ef6d80ae2833996",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/data/train.npz": "7d7d00ab37c4a46b174684a48616ac6236a87d935e208e2a28e726426ee17d28",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/data/validation.npz": "64ed527ae60f5f4ae508e1a17af21ecfd90510d40ce744b23bfbd0254982ed5b",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/final_evaluation/test_details.csv": "5a02d3891a371ada967495f6a68b5258f12c0c0187715a0c3889e050a2883cd4",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/deeponet/config.json": "08e75a7d6fe3dedc5345db4b9b19f237dea0692be5271c7e37b97725321fdea1",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/results/pca_mlp/config.json": "886efe0a561fd334e481ca5b88ffdf7044a22c49a91afa0c2e250ec34e110da3",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/operator_benchmark.py": "b9fa3fee78bca3cf4178250c49d03c993dd91b2ad9b3eb8014f6db385fc428af",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/operator_baselines.py": "041792b14bea4fb0e3c366f906c72c0dd9296fad4fb1a5ce05afcbc3f1182f21",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/operator_deeponet.py": "801d4af861858ceb27186c9d2606fc91364a0df2c7f7a392d24d1f4283b2edf2",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/operator_pca_mlp.py": "a01956777ef81e99acea9e710da40bc9e4e5423acd03cdfc525e236f4ffdad2d",
+    "/Users/leozhou/Downloads/ESE 4020/Final Project/burgers_operator_checkpoint/operator_final_evaluation.py": "ad3fed00467edac29516676ca217d547a122b2e8d7200247b5847f813f717495"
+  },
+  "policy": "Validation queries only. Test errors copied from final evaluation CSV. No test NPZ access, no checkpoint changes.",
+  "timing": "CPU wall clock. Excludes checkpoint I/O, imports and warm-up for inference; includes input scaling, PCA, tensor conversion and reconstruction. Solver includes periodic Fourier interpolation and downsampling. Median within repeats then across seeds. Frozen refit includes preprocessing and optimizer creation; excludes search, dataset generation, file writes. Search is optional, standalone per method, and excludes final refit. Search results never change frozen settings. Training batch sizes come from original configs.",
+  "limitations": "Only fixed first validation query and first validation batch timed; timings are hardware- and workload-specific. PDE solver serves as numerical reference, not exact ground truth. Solver time depends on input and batch. Training-data simulation cost excluded. No uncertainty claim from timing repetitions."
+}

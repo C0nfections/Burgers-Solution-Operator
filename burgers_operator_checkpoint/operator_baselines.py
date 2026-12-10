@@ -358,23 +358,41 @@ def plot_learning_curve(details: pd.DataFrame, X_val: np.ndarray,
 
 
 def plot_rank_sensitivity(rank_scan: list[dict]) -> None:
+    """Plot training-only five-fold CV error for each input/output rank pair.
+
+    For ridge-PCR, choose the alpha with the lowest *mean CV error* at
+    each rank pair, not a different alpha for each individual fold.
+    """
     df = pd.DataFrame(rank_scan)
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.2), sharey=True)
-    for ax, name in zip(axes, ("PCR", "ridge-PCR")):
-        subset = df[df["model"] == name]
-        matrix = subset.pivot_table(
-            index="r_input", columns="r_output",
-            values="validation_error", aggfunc="min"
-        ).sort_index()
+    names = ("PCR", "ridge-PCR")
+    matrices = {
+        name: df[df["model"] == name].pivot_table(
+            index="r_input", columns="r_output", values="cv_error",
+            aggfunc="min"
+        ).sort_index().sort_index(axis=1)
+        for name in names
+    }
+    vmin = min(float(m.to_numpy().min()) for m in matrices.values())
+    vmax = max(float(m.to_numpy().max()) for m in matrices.values())
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.4), sharey=True,
+                             layout="constrained")
+    for ax, name in zip(axes, names):
+        matrix = matrices[name]
         im = ax.imshow(matrix.to_numpy(), origin="lower", aspect="auto",
-                       cmap="viridis")
+                       cmap="viridis", vmin=vmin, vmax=vmax)
         ax.set_xticks(range(matrix.shape[1]), matrix.columns.astype(str))
         ax.set_yticks(range(matrix.shape[0]), matrix.index.astype(str))
-        ax.set(xlabel="Output PCA components", ylabel="Input PCA components",
-               title=f"{name} validation error")
-        fig.colorbar(im, ax=ax, shrink=0.8)
-    fig.tight_layout()
-    fig.savefig(FIGURES_DIR / "rank_sensitivity.png", dpi=180)
+        ax.set(xlabel="Output PCA components", title=name)
+        # Outline the best rank pair for each model.
+        iy, ix = np.unravel_index(np.argmin(matrix.to_numpy()), matrix.shape)
+        ax.add_patch(plt.Rectangle((ix - .5, iy - .5), 1, 1,
+                                   fill=False, edgecolor="white", linewidth=2))
+    axes[0].set_ylabel("Input PCA components")
+    fig.colorbar(im, ax=axes, shrink=0.85, label="Mean relative L2 CV error")
+    fig.suptitle("PCA rank sensitivity: five-fold training CV")
+    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    for ext in ("png", "pdf"):
+        fig.savefig(FIGURES_DIR / f"rank_sensitivity_cv.{ext}", dpi=300)
     plt.close(fig)
 
 
@@ -525,6 +543,22 @@ X_train, Y_train, X_valid,
     print(f"Ridge alpha: {r_alpha:g}")
     print(f"Ridge-PCR validation error: {ridge_error:.6f}")
     
+
+    # Export the CV objective already used to select the baseline models.
+    # Both models use the same five folds of the original training pool.
+    rank_scan = [dict(row, model="PCR", alpha=0.0) for row in results]
+    rank_scan.extend(
+        {"model": "ridge-PCR", "r_input": ri, "r_output": ro,
+         "alpha": alpha, "cv_error": float(np.mean(fold_scores))}
+        for (ri, ro, alpha), fold_scores in ridge_cv_errors.items()
+    )
+    rank_df = pd.DataFrame(rank_scan)[
+        ["model", "r_input", "r_output", "alpha", "cv_error"]
+    ]
+    rank_df.to_csv(RESULTS_DIR / "baseline_rank_cv_results.csv", index=False)
+    plot_rank_sensitivity(rank_scan)
+    print(f"Saved rank CV results to {RESULTS_DIR / 'baseline_rank_cv_results.csv'}")
+    print(f"Saved CV rank plot to {FIGURES_DIR / 'rank_sensitivity_cv.png'}")
 
     return report
 
